@@ -1,6 +1,9 @@
-FROM php:8.4-apache AS base
+FROM php:8.4-apache
 
-# Extensions PHP nécessaires pour Laravel + Neon PostgreSQL + DomPDF
+# =========================================================================
+# SYSTEM DEPENDENCIES
+# =========================================================================
+
 RUN apt-get update && apt-get install -y \
     git \
     unzip \
@@ -24,24 +27,28 @@ RUN apt-get update && apt-get install -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Apache utilise le dossier public de Laravel
+# =========================================================================
+# APACHE
+# =========================================================================
+
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 
 RUN sed -ri \
     -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' \
     /etc/apache2/sites-available/*.conf \
-    && sed -ri \
-    -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' \
     /etc/apache2/apache2.conf \
-    /etc/apache2/conf-available/*.conf \
-    && a2enmod rewrite headers
+    /etc/apache2/conf-available/*.conf
 
-# Composer
+RUN a2enmod rewrite headers
+
+# =========================================================================
+# COMPOSER
+# =========================================================================
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-# Composer
 COPY composer.json composer.lock ./
 
 RUN composer install \
@@ -51,26 +58,34 @@ RUN composer install \
     --no-autoloader \
     --prefer-dist
 
-# Code Laravel
+# =========================================================================
+# APPLICATION
+# =========================================================================
+
 COPY . .
 
-# Autoload production
 RUN composer dump-autoload \
     --optimize \
     --no-dev
 
-# Permissions Laravel
+# =========================================================================
+# LARAVEL PERMISSIONS
+# =========================================================================
+
 RUN mkdir -p \
-        storage/framework/cache/data \
-        storage/framework/sessions \
-        storage/framework/views \
-        storage/framework/testing \
-        storage/logs \
-        bootstrap/cache \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/framework/testing \
+    storage/logs \
+    bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
-# Entrypoint
+# =========================================================================
+# ENTRYPOINT
+# =========================================================================
+
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod +x /usr/local/bin/entrypoint.sh
